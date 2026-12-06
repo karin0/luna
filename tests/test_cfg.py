@@ -1,9 +1,11 @@
+from collections.abc import Iterator
 from io import StringIO
+from ipaddress import IPv4Network
 from pathlib import Path
 
 import pytest
 
-from cfg import ZoneConfig, parse_arc
+from cfg import ZoneConfig, get_interfaces, parse_arc
 from moon.route import ZoneSet
 from moon.syn import Config
 
@@ -81,3 +83,32 @@ def test_strict_host_keeps_the_zone_as_written(tmp_path: Path):
     )
     assert set(g.hosts()) == {'gw1', 'box-a', 'ofgw'}
     assert not set(g.aliases())
+
+
+@pytest.fixture
+def uncached_interfaces() -> Iterator[None]:
+    get_interfaces.cache_clear()
+    yield
+    get_interfaces.cache_clear()
+
+
+# Android denies apps the routing table, while it lets them read the interface addresses.
+@pytest.mark.usefixtures('uncached_interfaces')
+def test_subnets_match_interfaces_when_the_routing_table_is_denied(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import netifaces
+
+    def denied() -> None:
+        raise PermissionError(13, 'Permission denied')
+
+    def wlan(_: str) -> dict[int, list[dict[str, str]]]:
+        return {netifaces.AF_INET: [{'addr': '10.0.0.6', 'netmask': '255.255.255.0'}]}
+
+    monkeypatch.delenv('LUNA_STRICT_SUBNET', raising=False)
+    monkeypatch.setattr(netifaces, 'gateways', denied)
+    monkeypatch.setattr(netifaces, 'interfaces', lambda: ['wlan0'])
+    monkeypatch.setattr(netifaces, 'ifaddresses', wlan)
+    interfaces = get_interfaces()
+    assert interfaces.check_subnet(IPv4Network('10.0.0.0/24'))
+    assert not interfaces.check_subnet(IPv4Network('203.0.113.0/24'))

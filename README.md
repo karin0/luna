@@ -166,8 +166,9 @@ state alone, since probing a host would add a timeout to every connection, and a
 enough to go unnoticed misreads a slow overseas link as unreachable. When `timezone` is set, the
 current local UTC offset must equal it in hours, so in a region with daylight saving time the zone
 applies for only part of the year. When `subnet` is set, one of the listed networks must be the
-network of a local interface, or contain a gateway when `netifaces-plus` is installed and
-`LUNA_STRICT_SUBNET` is unset. Any other network that uses the same private range matches too. A
+network of a local interface, or contain a gateway when `netifaces-plus` is installed,
+`LUNA_STRICT_SUBNET` is unset, and the routing table is readable, which Android denies to apps such
+as Termux. Any other network that uses the same private range matches too. A
 zone with neither key always applies, and every zone that applies is a starting point for routing.
 
 `arc` lists one-way links from this zone, each in one of these forms.

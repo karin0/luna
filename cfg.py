@@ -4,7 +4,7 @@ import time
 
 from configparser import ConfigParser
 from ipaddress import AddressValueError, IPv4Address, IPv4Network
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from moon.intf import Interfaces
 from moon.route import ARC_COST, Zone, ZoneSet
@@ -13,14 +13,6 @@ from moon.util import dbg, trace
 
 if TYPE_CHECKING:
     from collections.abc import Container, Iterable, Iterator, Sequence
-
-if not os.environ.get('LUNA_STRICT_SUBNET'):
-    try:
-        # Use faster gateway lookup by default when `netifaces` is available.
-        # This is more permissive, and may not work in Termux.
-        from moon.gateways import Gateways as Interfaces
-    except ImportError:
-        pass
 
 # A zone section before its hosts become nodes: name, hosts with their aliases, and subnets.
 type Stub = tuple[str, list[list[str]], tuple[IPv4Network, ...]]
@@ -31,10 +23,29 @@ def get_timezone() -> int:
     return time.localtime().tm_gmtoff
 
 
+class LocalNetworks(Protocol):
+    def check_subnet(self, net: IPv4Network) -> bool: ...
+
+
+def local_networks() -> LocalNetworks:
+    if not os.environ.get('LUNA_STRICT_SUBNET'):
+        try:
+            # The gateway lookup is faster than the interface one, and more permissive.
+            from moon.gateways import Gateways
+
+            return Gateways()
+        except ImportError:
+            pass
+        except PermissionError as e:
+            # Android denies apps the routing table, while the interface addresses stay readable.
+            dbg('gateways:', e)
+    return Interfaces()
+
+
 @functools.cache
-def get_interfaces() -> Interfaces:
+def get_interfaces() -> LocalNetworks:
     trace('>Interfaces')
-    interfaces = Interfaces()
+    interfaces = local_networks()
     trace('Interfaces')
     dbg(interfaces)
     return interfaces
